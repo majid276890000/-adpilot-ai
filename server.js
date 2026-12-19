@@ -200,6 +200,72 @@ app.post("/api/campaigns/:id/content", async (req, res) => {
   }
 });
 
+
+app.put("/api/campaigns/:id/content/:contentId", async (req, res) => {
+  const campaignId = Number(req.params.id);
+  const contentId = Number(req.params.contentId);
+  const { title, content } = req.body;
+
+  if (
+    !Number.isSafeInteger(campaignId) || campaignId < 1 ||
+    !Number.isSafeInteger(contentId) || contentId < 1 ||
+    typeof title !== "string" || !title.trim() || title.length > 150 ||
+    typeof content !== "string" || !content.trim() || content.length > 10000
+  ) {
+    return res.status(400).json({ error: "Invalid content data" });
+  }
+
+  try {
+    const result = await db.query(
+      `UPDATE content_variants
+       SET title = $1, content = $2
+       WHERE id = $3 AND campaign_id = $4
+       RETURNING id, campaign_id, title, content, language,
+                 content_type, created_at`,
+      [title.trim(), content.trim(), contentId, campaignId]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: "Content version not found" });
+    }
+
+    res.json({ variant: result.rows[0] });
+  } catch (error) {
+    console.error("Content update failed:", error.message);
+    res.status(503).json({ error: "Could not update content" });
+  }
+});
+
+app.delete("/api/campaigns/:id/content/:contentId", async (req, res) => {
+  const campaignId = Number(req.params.id);
+  const contentId = Number(req.params.contentId);
+
+  if (
+    !Number.isSafeInteger(campaignId) || campaignId < 1 ||
+    !Number.isSafeInteger(contentId) || contentId < 1
+  ) {
+    return res.status(400).json({ error: "Invalid content ID" });
+  }
+
+  try {
+    const result = await db.query(
+      `DELETE FROM content_variants
+       WHERE id = $1 AND campaign_id = $2
+       RETURNING id`,
+      [contentId, campaignId]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: "Content version not found" });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Content deletion failed:", error.message);
+    res.status(503).json({ error: "Could not delete content" });
+  }
+});
+
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`AdPilot AI running on port ${PORT}`);
 });

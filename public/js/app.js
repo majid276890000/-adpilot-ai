@@ -219,11 +219,81 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
             await navigator.clipboard.writeText(variant.content);
             copy.textContent = "Copied!";
           } catch {
-            preview.textContent = variant.content + "\n\nClipboard unavailable. Select and copy manually.";
+            preview.textContent = variant.content +
+              "\n\nClipboard unavailable. Select and copy manually.";
           }
         });
 
-        card.append(title, details, preview, copy);
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.textContent = "Edit";
+        edit.addEventListener("click", async () => {
+          const newTitle = prompt("Edit version title:", variant.title);
+          if (newTitle === null) return;
+
+          const newContent = prompt("Edit advertising text:", variant.content);
+          if (newContent === null) return;
+
+          if (!newTitle.trim() || !newContent.trim()) {
+            alert("Title and content cannot be empty.");
+            return;
+          }
+
+          edit.disabled = true;
+
+          try {
+            const response = await fetch(
+              `/api/campaigns/${campaignId}/content/${variant.id}`,
+              {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  title: newTitle,
+                  content: newContent
+                })
+              }
+            );
+
+            const result = await response.json();
+            if (!response.ok) {
+              throw new Error(result.error || "Could not update version.");
+            }
+
+            await loadSavedContent();
+          } catch (error) {
+            alert(error.message);
+          } finally {
+            edit.disabled = false;
+          }
+        });
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", async () => {
+          if (!confirm(`Delete "${variant.title}" permanently?`)) return;
+
+          remove.disabled = true;
+
+          try {
+            const response = await fetch(
+              `/api/campaigns/${campaignId}/content/${variant.id}`,
+              { method: "DELETE" }
+            );
+
+            const result = await response.json();
+            if (!response.ok) {
+              throw new Error(result.error || "Could not delete version.");
+            }
+
+            await loadSavedContent();
+          } catch (error) {
+            alert(error.message);
+            remove.disabled = false;
+          }
+        });
+
+        card.append(title, details, preview, copy, edit, remove);
         savedList.append(card);
       });
     } catch (error) {
