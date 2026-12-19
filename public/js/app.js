@@ -10,6 +10,7 @@ const campaignCount = document.querySelector(".stats article:nth-child(2) strong
 
 let products = [];
 let campaigns = [];
+let clickStats = new Map();
 
 function renderProducts() {
   list.replaceChildren();
@@ -74,7 +75,17 @@ function renderCampaigns() {
     const status = document.createElement("p");
     status.textContent = `Status: ${campaign.status}`;
 
-    card.append(name, details, status);
+
+    const clicks = document.createElement("p");
+    clicks.textContent = `Tracked clicks: ${clickStats.get(String(campaign.id)) || 0}`;
+
+    const trackingLink = document.createElement("a");
+    trackingLink.href = `/t/${campaign.id}`;
+    trackingLink.target = "_blank";
+    trackingLink.rel = "noopener noreferrer";
+    trackingLink.textContent = `${window.location.origin}/t/${campaign.id}`;
+
+    card.append(name, details, status, clicks, trackingLink);
     campaignList.append(card);
   });
 }
@@ -94,6 +105,21 @@ async function loadCampaigns() {
 
   const data = await response.json();
   campaigns = data.campaigns;
+
+  const analyticsResponse = await fetch("/api/analytics");
+  if (!analyticsResponse.ok) throw new Error("Could not load click analytics");
+
+  const analytics = await analyticsResponse.json();
+  clickStats = new Map(
+    analytics.campaigns.map((item) => [
+      String(item.campaign_id),
+      Number(item.clicks)
+    ])
+  );
+
+  document.getElementById("trackedClickCount").textContent =
+    analytics.totalClicks;
+
   renderCampaigns();
 }
 

@@ -36,6 +36,41 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
+
+// Public campaign tracking redirect
+app.get("/t/:id", async (req, res) => {
+  const campaignId = Number(req.params.id);
+
+  if (!Number.isSafeInteger(campaignId) || campaignId < 1) {
+    return res.status(400).send("Invalid tracking link");
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT p.website
+       FROM campaigns c
+       JOIN products p ON p.id = c.product_id
+       WHERE c.id = $1`,
+      [campaignId]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).send("Campaign not found");
+    }
+
+    await db.query(
+      `INSERT INTO tracking_events (campaign_id, event_type)
+       VALUES ($1, 'click')`,
+      [campaignId]
+    );
+
+    return res.redirect(302, result.rows[0].website);
+  } catch (error) {
+    console.error("Click tracking failed:", error.message);
+    return res.status(503).send("Tracking temporarily unavailable");
+  }
+});
+
 const adminUser = process.env.ADMIN_USER;
 const adminPassword = process.env.ADMIN_PASSWORD;
 
@@ -50,6 +85,37 @@ const adminAuth = adminUser && adminPassword
 
 app.use(adminAuth);
 app.use(express.static(path.join(__dirname, "public")));
+
+
+app.get("/api/analytics", async (req, res) => {
+  try {
+    const [total, campaigns] = await Promise.all([
+      db.query(
+        `SELECT COUNT(*)::int AS total
+         FROM tracking_events
+         WHERE event_type = 'click'`
+      ),
+      db.query(
+        `SELECT c.id AS campaign_id,
+                COUNT(t.id)::int AS clicks
+         FROM campaigns c
+         LEFT JOIN tracking_events t
+           ON t.campaign_id = c.id
+          AND t.event_type = 'click'
+         GROUP BY c.id
+         ORDER BY c.id DESC`
+      )
+    ]);
+
+    res.json({
+      totalClicks: total.rows[0].total,
+      campaigns: campaigns.rows
+    });
+  } catch (error) {
+    console.error("Analytics loading failed:", error.message);
+    res.status(503).json({ error: "Could not load analytics" });
+  }
+});
 
 app.get("/api/products", async (req, res) => {
   try {
