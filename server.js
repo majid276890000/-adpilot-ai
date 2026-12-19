@@ -3,6 +3,7 @@ require("dotenv").config();
 const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
+const basicAuth = require("express-basic-auth");
 const path = require("path");
 const db = require("./src/db");
 
@@ -11,7 +12,6 @@ const PORT = process.env.PORT || 3000;
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "100kb" }));
-app.use(express.static(path.join(__dirname, "public")));
 
 app.use("/api", rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -35,13 +35,28 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
+const adminUser = process.env.ADMIN_USER;
+const adminPassword = process.env.ADMIN_PASSWORD;
+
+const adminAuth = adminUser && adminPassword
+  ? basicAuth({
+      users: { [adminUser]: adminPassword },
+      challenge: true
+    })
+  : (req, res) => {
+      res.status(503).json({ error: "Admin authentication is not configured" });
+    };
+
+app.use(adminAuth);
+app.use(express.static(path.join(__dirname, "public")));
+
 app.get("/api/products", async (req, res) => {
   try {
     const result = await db.query(
       "SELECT id, name, website, description, created_at FROM products ORDER BY id DESC"
     );
     res.json({ products: result.rows });
-  } catch (error) {
+  } catch {
     res.status(503).json({ error: "Database unavailable" });
   }
 });
@@ -79,7 +94,7 @@ app.post("/api/products", async (req, res) => {
     );
 
     res.status(201).json({ product: result.rows[0] });
-  } catch (error) {
+  } catch {
     res.status(503).json({ error: "Could not save product" });
   }
 });
