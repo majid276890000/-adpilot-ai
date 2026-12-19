@@ -100,6 +100,52 @@ app.post("/api/products", async (req, res) => {
   }
 });
 
+
+app.get("/api/campaigns", async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT c.id, c.product_id, c.name, c.platform,
+              c.language, c.status, c.created_at, p.name AS product_name
+       FROM campaigns c
+       JOIN products p ON p.id = c.product_id
+       ORDER BY c.id DESC`
+    );
+    res.json({ campaigns: result.rows });
+  } catch (error) {
+    console.error("Campaign loading failed:", error.message);
+    res.status(503).json({ error: "Could not load campaigns" });
+  }
+});
+
+app.post("/api/campaigns", async (req, res) => {
+  try {
+    const { product_id, name, platform = "Telegram", language = "en" } = req.body;
+
+    if (!Number.isSafeInteger(Number(product_id)) ||
+        Number(product_id) < 1 ||
+        typeof name !== "string" ||
+        !name.trim() ||
+        name.length > 150 ||
+        typeof platform !== "string" ||
+        platform.length > 80 ||
+        !["en", "es"].includes(language)) {
+      return res.status(400).json({ error: "Invalid campaign data" });
+    }
+
+    const result = await db.query(
+      `INSERT INTO campaigns (product_id, name, platform, language)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, product_id, name, platform, language, status, created_at`,
+      [Number(product_id), name.trim(), platform.trim(), language]
+    );
+
+    res.status(201).json({ campaign: result.rows[0] });
+  } catch (error) {
+    console.error("Campaign creation failed:", error.message);
+    res.status(503).json({ error: "Could not create campaign" });
+  }
+});
+
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`AdPilot AI running on port ${PORT}`);
 });

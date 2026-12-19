@@ -62,8 +62,26 @@
 
     <section class="panel" id="campaigns">
       <h2>Campaigns</h2>
-      <p class="muted">Your marketing campaigns will appear here.</p>
-      <p>Coming in the next development step.</p>
+      <p class="muted">Create and manage your marketing campaigns.</p>
+      <form id="campaignForm">
+        <select id="campaignProduct" required>
+          <option value="">Select product</option>
+        </select>
+        <input id="campaignName" placeholder="Campaign name" required maxlength="150">
+        <select id="campaignPlatform">
+          <option value="Telegram">Telegram</option>
+          <option value="X">X</option>
+          <option value="Reddit">Reddit</option>
+          <option value="Website">Website</option>
+        </select>
+        <select id="campaignLanguage">
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+        </select>
+        <button type="submit">Create Campaign</button>
+      </form>
+      <div id="campaignMessage" role="status"></div>
+      <div id="campaignList"></div>
     </section>
   </main>
   <script src="/js/app.js"></script>
