@@ -163,3 +163,104 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
   console.error(error);
   campaignMessage.textContent = "Could not load dashboard data. Please refresh.";
 });
+
+(async function initContentStudio() {
+  const productSelect = document.getElementById("contentProduct");
+  const campaignSelect = document.getElementById("contentCampaign");
+  const contentForm = document.getElementById("contentForm");
+  const output = document.getElementById("contentOutput");
+  const copyButton = document.getElementById("copyContent");
+
+  let generatedText = "";
+
+  try {
+    const [productsResponse, campaignsResponse] = await Promise.all([
+      fetch("/api/products"),
+      fetch("/api/campaigns")
+    ]);
+
+    if (!productsResponse.ok || !campaignsResponse.ok) {
+      throw new Error("Could not load products or campaigns.");
+    }
+
+    const productsData = await productsResponse.json();
+    const campaignsData = await campaignsResponse.json();
+
+    productsData.products.forEach((product) => {
+      productSelect.add(new Option(product.name, product.id));
+    });
+
+    campaignsData.campaigns.forEach((campaign) => {
+      campaignSelect.add(new Option(
+        `${campaign.name} — ${campaign.product_name}`,
+        campaign.id
+      ));
+    });
+  } catch (error) {
+    output.textContent = error.message;
+  }
+
+  contentForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const productId = Number(productSelect.value);
+    const campaignId = Number(campaignSelect.value);
+
+    const [productsResponse, campaignsResponse] = await Promise.all([
+      fetch("/api/products"),
+      fetch("/api/campaigns")
+    ]);
+
+    if (!productsResponse.ok || !campaignsResponse.ok) {
+      output.textContent = "Could not load campaign data.";
+      return;
+    }
+
+    const productsData = await productsResponse.json();
+    const campaignsData = await campaignsResponse.json();
+
+    const product = productsData.products.find((item) => item.id === productId);
+    const campaign = campaignsData.campaigns.find((item) => item.id === campaignId);
+
+    if (!product || !campaign || campaign.product_id !== productId) {
+      output.textContent = "Please select a matching product and campaign.";
+      return;
+    }
+
+    const language = document.getElementById("contentLanguage").value;
+    const type = document.getElementById("contentType").value;
+    const description = product.description || "A product designed to help its users.";
+    const website = product.website;
+
+    const templates = {
+      en: {
+        social: `${product.name}\n\n${description}\n\nDiscover what it can do for you.\nGet started: ${website}\n\n#${product.name.replace(/[^a-z0-9]/gi, "")} #Technology #Innovation`,
+        short: `Looking for a smarter way to reach your goals?\n\nMeet ${product.name}.\n${description}\n\nExplore it today: ${website}`,
+        community: `Hello everyone!\n\nWe'd like to introduce ${product.name}.\n\n${description}\n\nIf this sounds useful to you, learn more here: ${website}\n\nWe'd love to hear your feedback!`
+      },
+      es: {
+        social: `${product.name}\n\n${description}\n\nDescubre todo lo que puede ofrecerte.\nEmpieza aquí: ${website}\n\n#${product.name.replace(/[^a-z0-9]/gi, "")} #Tecnología #Innovación`,
+        short: `¿Buscas una forma más inteligente de alcanzar tus objetivos?\n\nTe presentamos ${product.name}.\n${description}\n\nDescúbrelo aquí: ${website}`,
+        community: `¡Hola a todos!\n\nQueremos presentarles ${product.name}.\n\n${description}\n\nSi les parece útil, pueden conocer más aquí: ${website}\n\n¡Nos encantaría conocer sus opiniones!`
+      }
+    };
+
+    generatedText = templates[language][type];
+    output.textContent = generatedText;
+    copyButton.hidden = false;
+  });
+
+  copyButton.addEventListener("click", async () => {
+    if (!generatedText) return;
+
+    try {
+      await navigator.clipboard.writeText(generatedText);
+      copyButton.textContent = "Copied!";
+      setTimeout(() => {
+        copyButton.textContent = "Copy Content";
+      }, 2000);
+    } catch {
+      output.textContent = generatedText + "\n\nClipboard access failed. Select and copy the text manually.";
+    }
+  });
+})();

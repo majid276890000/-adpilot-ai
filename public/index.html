@@ -83,6 +83,31 @@
       <div id="campaignMessage" role="status"></div>
       <div id="campaignList"></div>
     </section>
+
+    <section class="panel" id="content">
+      <h2>Content Studio</h2>
+      <p class="muted">Generate promotional content for your campaigns.</p>
+      <form id="contentForm">
+        <select id="contentProduct" required>
+          <option value="">Select product</option>
+        </select>
+        <select id="contentCampaign" required>
+          <option value="">Select campaign</option>
+        </select>
+        <select id="contentLanguage">
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+        </select>
+        <select id="contentType">
+          <option value="social">Social media post</option>
+          <option value="short">Short advertisement</option>
+          <option value="community">Community introduction</option>
+        </select>
+        <button type="submit">Generate Content</button>
+      </form>
+      <div id="contentOutput" class="product-item" aria-live="polite"></div>
+      <button type="button" id="copyContent" hidden>Copy Content</button>
+    </section>
   </main>
   <script src="/js/app.js"></script>
 </body>
