@@ -219,10 +219,10 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
     const productsData = await productsResponse.json();
     const campaignsData = await campaignsResponse.json();
 
-    const product = productsData.products.find((item) => item.id === productId);
-    const campaign = campaignsData.campaigns.find((item) => item.id === campaignId);
+    const product = productsData.products.find((item) => Number(item.id) === productId);
+    const campaign = campaignsData.campaigns.find((item) => Number(item.id) === campaignId);
 
-    if (!product || !campaign || campaign.product_id !== productId) {
+    if (!product || !campaign || Number(campaign.product_id) !== productId) {
       output.textContent = "Please select a matching product and campaign.";
       return;
     }
