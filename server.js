@@ -26,7 +26,8 @@ app.get("/api/health", async (req, res) => {
       status: "Backend is running",
       database: database ? "connected" : "not_configured"
     });
-  } catch {
+  } catch (error) {
+    console.error("Database health check failed:", error.code || error.name, error.message);
     res.status(503).json({
       project: "AdPilot AI",
       status: "Backend is running",
