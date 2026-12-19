@@ -146,6 +146,60 @@ app.post("/api/campaigns", async (req, res) => {
   }
 });
 
+
+app.get("/api/campaigns/:id/content", async (req, res) => {
+  const campaignId = Number(req.params.id);
+
+  if (!Number.isSafeInteger(campaignId) || campaignId < 1) {
+    return res.status(400).json({ error: "Invalid campaign ID" });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT id, campaign_id, title, content, language,
+              content_type, created_at
+       FROM content_variants
+       WHERE campaign_id = $1
+       ORDER BY id DESC`,
+      [campaignId]
+    );
+    res.json({ variants: result.rows });
+  } catch (error) {
+    console.error("Content loading failed:", error.message);
+    res.status(503).json({ error: "Could not load saved content" });
+  }
+});
+
+app.post("/api/campaigns/:id/content", async (req, res) => {
+  const campaignId = Number(req.params.id);
+  const { title, content, language = "en", content_type = "social" } = req.body;
+
+  if (
+    !Number.isSafeInteger(campaignId) || campaignId < 1 ||
+    typeof title !== "string" || !title.trim() || title.length > 150 ||
+    typeof content !== "string" || !content.trim() || content.length > 10000 ||
+    !["en", "es"].includes(language) ||
+    !["social", "short", "community"].includes(content_type)
+  ) {
+    return res.status(400).json({ error: "Invalid content data" });
+  }
+
+  try {
+    const result = await db.query(
+      `INSERT INTO content_variants
+       (campaign_id, title, content, language, content_type)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, campaign_id, title, content, language,
+                 content_type, created_at`,
+      [campaignId, title.trim(), content.trim(), language, content_type]
+    );
+    res.status(201).json({ variant: result.rows[0] });
+  } catch (error) {
+    console.error("Content saving failed:", error.message);
+    res.status(503).json({ error: "Could not save content" });
+  }
+});
+
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`AdPilot AI running on port ${PORT}`);
 });

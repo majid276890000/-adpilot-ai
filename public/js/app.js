@@ -164,14 +164,72 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
   campaignMessage.textContent = "Could not load dashboard data. Please refresh.";
 });
 
+
 (async function initContentStudio() {
   const productSelect = document.getElementById("contentProduct");
   const campaignSelect = document.getElementById("contentCampaign");
   const contentForm = document.getElementById("contentForm");
   const output = document.getElementById("contentOutput");
+  const titleInput = document.getElementById("contentTitle");
+  const saveButton = document.getElementById("saveContent");
   const copyButton = document.getElementById("copyContent");
+  const savedList = document.getElementById("savedContentList");
 
   let generatedText = "";
+
+  async function loadSavedContent() {
+    savedList.replaceChildren();
+    const campaignId = campaignSelect.value;
+
+    if (!campaignId) return;
+
+    try {
+      const response = await fetch(`/api/campaigns/${campaignId}/content`);
+      if (!response.ok) throw new Error("Could not load saved versions.");
+
+      const data = await response.json();
+
+      if (!data.variants.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No saved versions for this campaign yet.";
+        savedList.append(empty);
+        return;
+      }
+
+      data.variants.forEach((variant) => {
+        const card = document.createElement("article");
+        card.className = "product-item";
+
+        const title = document.createElement("strong");
+        title.textContent = variant.title;
+
+        const details = document.createElement("p");
+        details.textContent =
+          `${variant.language.toUpperCase()} · ${variant.content_type}`;
+
+        const preview = document.createElement("p");
+        preview.textContent = variant.content;
+
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.textContent = "Copy Version";
+        copy.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(variant.content);
+            copy.textContent = "Copied!";
+          } catch {
+            preview.textContent = variant.content + "\n\nClipboard unavailable. Select and copy manually.";
+          }
+        });
+
+        card.append(title, details, preview, copy);
+        savedList.append(card);
+      });
+    } catch (error) {
+      savedList.textContent = error.message;
+    }
+  }
 
   try {
     const [productsResponse, campaignsResponse] = await Promise.all([
@@ -196,9 +254,13 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
         campaign.id
       ));
     });
+
+    await loadSavedContent();
   } catch (error) {
     output.textContent = error.message;
   }
+
+  campaignSelect.addEventListener("change", loadSavedContent);
 
   contentForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -219,8 +281,12 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
     const productsData = await productsResponse.json();
     const campaignsData = await campaignsResponse.json();
 
-    const product = productsData.products.find((item) => Number(item.id) === productId);
-    const campaign = campaignsData.campaigns.find((item) => Number(item.id) === campaignId);
+    const product = productsData.products.find(
+      (item) => Number(item.id) === productId
+    );
+    const campaign = campaignsData.campaigns.find(
+      (item) => Number(item.id) === campaignId
+    );
 
     if (!product || !campaign || Number(campaign.product_id) !== productId) {
       output.textContent = "Please select a matching product and campaign.";
@@ -247,7 +313,44 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
 
     generatedText = templates[language][type];
     output.textContent = generatedText;
+    titleInput.value = `${type} - ${language.toUpperCase()}`;
+    saveButton.hidden = false;
     copyButton.hidden = false;
+  });
+
+  saveButton.addEventListener("click", async () => {
+    const campaignId = campaignSelect.value;
+    const title = titleInput.value.trim();
+
+    if (!campaignId || !generatedText || !title) {
+      output.textContent = "Select a campaign, generate content and enter a title.";
+      return;
+    }
+
+    saveButton.disabled = true;
+
+    try {
+      const response = await fetch(`/api/campaigns/${campaignId}/content`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          content: generatedText,
+          language: document.getElementById("contentLanguage").value,
+          content_type: document.getElementById("contentType").value
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save version.");
+
+      output.textContent = "Version saved successfully.";
+      await loadSavedContent();
+    } catch (error) {
+      output.textContent = error.message;
+    } finally {
+      saveButton.disabled = false;
+    }
   });
 
   copyButton.addEventListener("click", async () => {
@@ -256,11 +359,8 @@ Promise.all([loadProducts(), loadCampaigns()]).catch((error) => {
     try {
       await navigator.clipboard.writeText(generatedText);
       copyButton.textContent = "Copied!";
-      setTimeout(() => {
-        copyButton.textContent = "Copy Content";
-      }, 2000);
     } catch {
-      output.textContent = generatedText + "\n\nClipboard access failed. Select and copy the text manually.";
+      output.textContent = generatedText + "\n\nClipboard unavailable. Select and copy manually.";
     }
   });
 })();
