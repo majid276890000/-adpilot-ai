@@ -64,10 +64,81 @@ app.get("/t/:id", async (req, res) => {
       [campaignId]
     );
 
-    return res.redirect(302, result.rows[0].website);
+    const destination = new URL(result.rows[0].website);
+
+    if (
+      destination.hostname === "t.me" &&
+      destination.pathname === "/TradeGuardAI_Majid_2026_bot/TradeGuard"
+    ) {
+      destination.searchParams.set("startapp", `campaign_${campaignId}`);
+    }
+
+    return res.redirect(302, destination.toString());
   } catch (error) {
     console.error("Click tracking failed:", error.message);
     return res.status(503).send("Tracking temporarily unavailable");
+  }
+});
+
+// Secure server-to-server signup conversion endpoint
+app.post("/api/conversions/signup", async (req, res) => {
+  const secret = process.env.CONVERSION_SECRET;
+  const supplied = req.get("x-conversion-secret") || "";
+
+  if (!secret || !supplied) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const a = Buffer.from(secret);
+  const b = Buffer.from(supplied);
+
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const { campaignId, eventId } = req.body || {};
+
+  if (
+    !Number.isSafeInteger(Number(campaignId)) ||
+    Number(campaignId) < 1 ||
+    String(campaignId) !== String(Number(campaignId)) ||
+    typeof eventId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)
+  ) {
+    return res.status(400).json({ error: "Invalid conversion data" });
+  }
+
+  try {
+    const result = await db.query(
+      `INSERT INTO tracking_events
+         (campaign_id, event_type, external_event_id)
+       SELECT id, 'signup', $2
+       FROM campaigns
+       WHERE id = $1
+       ON CONFLICT (external_event_id)
+       WHERE external_event_id IS NOT NULL
+       DO NOTHING
+       RETURNING id`,
+      [Number(campaignId), eventId]
+    );
+
+    if (!result.rowCount) {
+      const campaign = await db.query(
+        "SELECT id FROM campaigns WHERE id = $1",
+        [Number(campaignId)]
+      );
+
+      if (!campaign.rowCount) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+
+      return res.json({ success: true, duplicate: true });
+    }
+
+    return res.json({ success: true, duplicate: false });
+  } catch (error) {
+    console.error("Signup conversion failed:", error.message);
+    return res.status(503).json({ error: "Conversion temporarily unavailable" });
   }
 });
 
@@ -89,7 +160,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/api/analytics", async (req, res) => {
   try {
-    const [total, campaigns] = await Promise.all([
+    const [total, campaigns, signups] = await Promise.all([
       db.query(
         `SELECT COUNT(*)::int AS total
          FROM tracking_events
@@ -97,18 +168,23 @@ app.get("/api/analytics", async (req, res) => {
       ),
       db.query(
         `SELECT c.id AS campaign_id,
-                COUNT(t.id)::int AS clicks
+                COUNT(t.id) FILTER (WHERE t.event_type = 'click')::int AS clicks,
+                COUNT(t.id) FILTER (WHERE t.event_type = 'signup')::int AS signups
          FROM campaigns c
-         LEFT JOIN tracking_events t
-           ON t.campaign_id = c.id
-          AND t.event_type = 'click'
+         LEFT JOIN tracking_events t ON t.campaign_id = c.id
          GROUP BY c.id
          ORDER BY c.id DESC`
+      ),
+      db.query(
+        `SELECT COUNT(*)::int AS total
+         FROM tracking_events
+         WHERE event_type = 'signup'`
       )
     ]);
 
     res.json({
       totalClicks: total.rows[0].total,
+      totalSignups: signups.rows[0].total,
       campaigns: campaigns.rows
     });
   } catch (error) {

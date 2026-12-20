@@ -11,6 +11,7 @@ const campaignCount = document.querySelector(".stats article:nth-child(2) strong
 let products = [];
 let campaigns = [];
 let clickStats = new Map();
+let signupStats = new Map();
 
 function renderProducts() {
   list.replaceChildren();
@@ -77,7 +78,7 @@ function renderCampaigns() {
 
 
     const clicks = document.createElement("p");
-    clicks.textContent = `Tracked clicks: ${clickStats.get(String(campaign.id)) || 0}`;
+    clicks.textContent = `Tracked clicks: ${clickStats.get(String(campaign.id)) || 0} · Signups: ${signupStats.get(String(campaign.id)) || 0}`;
 
     const trackingLink = document.createElement("a");
     trackingLink.href = `/t/${campaign.id}`;
@@ -117,8 +118,17 @@ async function loadCampaigns() {
     ])
   );
 
+  signupStats = new Map(
+    analytics.campaigns.map((item) => [
+      String(item.campaign_id),
+      Number(item.signups)
+    ])
+  );
+
   document.getElementById("trackedClickCount").textContent =
     analytics.totalClicks;
+  document.getElementById("conversionCount").textContent =
+    analytics.totalSignups;
 
   renderCampaigns();
 }
